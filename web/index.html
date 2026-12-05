@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 智能故障诊断助手</title>
+<style>
+  :root { --bg:#f7f8fa; --card:#fff; --line:#e5e7eb; --text:#1f2937; --muted:#6b7280; --blue:#2563eb; --green:#059669; --amber:#d97706; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:860px; margin:0 auto; padding:20px 16px 120px; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  h1 { font-size:20px; margin:0; }
+  .badge { font-size:12px; color:var(--muted); background:#eef2ff; padding:4px 10px; border-radius:20px; }
+  .msg { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px; line-height:1.7; }
+  .msg.user { background:#eff6ff; border-color:#bfdbfe; }
+  .meta { font-size:12px; margin-bottom:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .tag { padding:2px 8px; border-radius:6px; font-size:11px; background:#fef3c7; color:var(--amber); }
+  .tag.local { background:#d1fae5; color:var(--green); }
+  .tag.card { background:#ede9fe; color:#6d28d9; }
+  .tag.ai { background:#fef3c7; color:#92400e; }
+  .block { border-left:3px solid var(--line); padding:4px 0 4px 12px; margin:12px 0; }
+  .block.local { border-left-color:var(--green); }
+  .block.card { border-left-color:#8b5cf6; }
+  .block.ai { border-left-color:var(--amber); }
+  .block-label { font-size:12px; font-weight:600; margin-bottom:4px; }
+  .block.local .block-label { color:var(--green); }
+  .block.card .block-label { color:#6d28d9; }
+  .block.ai .block-label { color:#92400e; }
+  .webnote { font-size:12px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:6px 10px; margin-top:8px; }
+  .answer { white-space:pre-wrap; font-size:14px; }
+  .actions { margin-top:12px; display:flex; gap:8px; }
+  button { font-size:13px; padding:6px 14px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; color:var(--text); }
+  button:hover { border-color:var(--blue); color:var(--blue); }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .correct { width:100%; margin-top:8px; padding:8px; border:1px solid var(--line); border-radius:8px; display:none; font-size:14px; }
+  .inputbar { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); padding:12px 16px; }
+  .inputbar .inner { max-width:860px; margin:0 auto; display:flex; gap:10px; }
+  textarea { flex:1; resize:none; height:52px; padding:12px; border:1px solid var(--line); border-radius:10px; font-size:14px; font-family:inherit; }
+  textarea:focus { outline:none; border-color:var(--blue); }
+  .send { padding:0 22px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; text-align:center; }
+  .empty { text-align:center; color:var(--muted); padding:60px 20px; line-height:2; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>AI 智能故障诊断助手</h1><span class="badge">本地知识 + AI 联网核查</span></header>
+  <div id="chat"><div class="empty">停线时直接输入报警码即可，例如「E101」「KSS15058」<br>若能多说一句，答案会更准：<br>「库卡机器人 KSS15058，示教器提示安全回路断开」<br>「伺服 E101，换工件后就报」<br><br><span style="font-size:12px">系统自动判断：库里有码直接答 · 库里没码自动联网 · 现象描述用专家卡片+联网补充</span></div></div>
+</div>
+<div class="inputbar">
+  <div class="inner">
+    <textarea id="q" placeholder="输入报警码或故障现象；如方便，可补充设备品牌和屏幕上的完整报警文字…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}"></textarea>
+    <button class="primary send" onclick="send()">发送</button>
+  </div>
+  <div class="hint">只报码也能查 · 联网与否由系统自动决定 · 操作前请确认断电并遵循手册安全规范</div>
+</div>
+<script>
+const chat = document.getElementById('chat');
+function esc(s){ return (s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function blockCls(origin){ return origin==='local'?'local':(origin==='card'?'card':'ai'); }
+function send(){
+  const q = document.getElementById('q').value.trim(); if(!q) return;
+  document.getElementById('q').value = '';
+  if(chat.querySelector('.empty')) chat.innerHTML='';
+  chat.insertAdjacentHTML('beforeend', `<div class="msg user"><b>工程师</b><div class="answer">${esc(q)}</div></div>`);
+  const id = 'wait'+Date.now();
+  chat.insertAdjacentHTML('beforeend', `<div class="msg" id="${id}"><span class="meta">正在分析…</span></div>`);
+  chat.scrollTop = chat.scrollHeight;
+  fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})})
+    .then(r=>r.json()).then(d=>{
+      // 分段渲染：每段带来源标注，绝不混淆本地与网络答案
+      let blocksHtml = '';
+      (d.blocks||[]).forEach(b=>{
+        const cls = blockCls(b.origin);
+        const note = b.origin==='ai'
+          ? '<div class="webnote">⚠️ 结果来自网络，自行辨别真实性；涉及具体操作请以厂家手册为准。</div>'
+          : '';
+        blocksHtml += `<div class="block ${cls}">
+          <div class="block-label">${esc(b.origin_label)}</div>
+          <div class="answer">${esc(b.content)}</div>${note}</div>`;
+      });
+      if(!blocksHtml) blocksHtml = `<div class="answer">${esc(d.answer||'')}</div>`;
+      const hasAI = (d.calls||[]).length>0;
+      const aiInfo = (d.calls||[]).map(c=>c.called?`${esc(c.model)} · ${c.seconds}s`:'').filter(Boolean).join(' / ');
+      document.getElementById(id).innerHTML = `
+        <div class="meta"><span class="tag ${d.route&&d.route.includes('local')?'local':(d.route&&d.route.includes('card')?'card':'ai')}">${esc(d.route_label||d.route||'')}</span>
+          <span>置信度 ${(d.confidence||0).toFixed(2)}</span>
+          ${hasAI?`<span style="color:#92400e">AI+联网 ${esc(aiInfo)}</span>`:''}</div>
+        ${blocksHtml}
+        <div class="actions">
+          <button onclick="fb(${d.qa_id},true,this)">已解决</button>
+          <button onclick="fb(${d.qa_id},false,this)">未解决</button>
+        </div>
+        <input class="correct" id="c${d.qa_id}" placeholder="请输入正确答案，帮助改进知识库" />`;
+      chat.scrollTop = chat.scrollHeight;
+    }).catch(e=>{ document.getElementById(id).innerHTML='<div class="answer">请求失败：'+esc(e.message)+'</div>'; });
+}
+function fb(qid, ok, btn){
+  let corrected='';
+  if(!ok){ const inp=document.getElementById('c'+qid); inp.style.display='block'; corrected=inp.value||prompt('请输入正确答案（可留空）')||''; }
+  fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({qa_id:qid,resolved:ok,corrected})})
+    .then(r=>r.json()).then(()=>{ btn.parentElement.innerHTML='<span style="font-size:12px;color:#059669">已记录，感谢反馈</span>'; });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# ===== 敏感配置：真实 API 密钥，绝不提交 =====
+.env
+
+# ===== 运行时生成物 =====
+data/diag.db
+data/diag.db-*
+*.pyc
+__pycache__/
+
+# ===== 大体积原始数据（按需要决定是否纳入版本管理） =====
+# 原始 PDF 与飞桨 OCR 结果体积大，默认忽略；目录靠 .gitkeep 保留
+data/raw/*
+!data/raw/.gitkeep
+data/ocr/*
+!data/ocr/.gitkeep
+data/_trash_*/
+
+# ===== 中间产物（CSV 由转换器生成，可复现） =====
+data/processed/*.csv
+
+# ===== 编辑器/系统（IDE 配置含本机路径，不入库） =====
+.idea/
+.vscode/*.log
+*.iml
+Thumbs.db
+.DS_Store
+
+# ===== 开源发布红线：密钥 / 客户运行痕迹 / 二进制产物 =====
+# .env 忽略所有层级（含 dist/诊断助手/.env），避免打包目录带真实密钥
+.env
+**/.env
+dist/**/启动日志.txt
+dist/**/*.log
+build/
+dist/AI-Diag/
+
+# ===== 厂商手册及其衍生数据受版权保护，不进开源仓库 =====
+# 只保留 data/sample/ 下的示例手册与示例报警码 CSV
+data/raw/*
+!data/raw/.gitkeep
+data/ocr/*
+!data/ocr/.gitkeep
+data/_trash_*/
+data/diag.db
+data/diag.db-*
+# 除示例外的结构化报警码 CSV 均为手册衍生数据，不入库
+data/processed/*.csv
+!data/sample/示例报警码.csv
